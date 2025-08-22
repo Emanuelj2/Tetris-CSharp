@@ -1,0 +1,397 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using System.Windows.Input;
+using System.ComponentModel.DataAnnotations;
+
+namespace TetrisWPF
+{
+    public partial class MainWindow : Window
+    {
+        private const int Rows = 20;
+        private const int Columns = 10;
+        private const int BlockSize = 30;
+        private DispatcherTimer? gameTimer;
+        private int[,] gameGrid;
+        private TetrisPiece? currentPiece;
+        private Random random;
+        private int score;
+        private bool gameOver;
+
+        // Tetris piece shapes
+        private readonly int[][][,] pieceShapes = new int[][][,]
+        {
+            // I-piece
+            new int[][,] {
+                new int[,] { {1,1,1,1} },
+                new int[,] { {1},{1},{1},{1} }
+            },
+            // O-piece
+            new int[][,] {
+                new int[,] { {1,1},{1,1} }
+            },
+            // T-piece
+            new int[][,] {
+                new int[,] { {0,1,0},{1,1,1} },
+                new int[,] { {1,0},{1,1},{1,0} },
+                new int[,] { {1,1,1},{0,1,0} },
+                new int[,] { {0,1},{1,1},{0,1} }
+            },
+            // S-piece
+            new int[][,] {
+                new int[,] { {0,1,1},{1,1,0} },
+                new int[,] { {1,0},{1,1},{0,1} }
+            },
+            // Z-piece
+            new int[][,] {
+                new int[,] { {1,1,0},{0,1,1} },
+                new int[,] { {0,1},{1,1},{1,0} }
+            },
+            // J-piece
+            new int[][,] {
+                new int[,] { {1,0,0},{1,1,1} },
+                new int[,] { {1,1},{1,0},{1,0} },
+                new int[,] { {1,1,1},{0,0,1} },
+                new int[,] { {0,1},{0,1},{1,1} }
+            },
+            // L-piece
+            new int[][,] {
+                new int[,] { {0,0,1},{1,1,1} },
+                new int[,] { {1,0},{1,0},{1,1} },
+                new int[,] { {1,1,1},{1,0,0} },
+                new int[,] { {1,1},{0,1},{0,1} }
+            }
+        };
+
+        private readonly Color[] pieceColors = {
+            Colors.Cyan,    // I
+            Colors.Yellow,  // O
+            Colors.Purple,  // T
+            Colors.Green,   // S
+            Colors.Red,     // Z
+            Colors.Blue,    // J
+            Colors.Orange   // L
+        };
+
+        
+        public MainWindow()
+        {
+            InitializeComponent();
+            InitializeGame();
+        }
+
+        private void InitializeGame()
+        {
+            gameGrid = new int[Rows, Columns];
+            random = new Random();
+            score = 0;
+            gameOver = false;
+
+            // Set up canvas size
+            GameCanvas.Width = Columns * BlockSize;
+            GameCanvas.Height = Rows * BlockSize;
+
+            DrawGrid();
+            SpawnNewPiece();
+
+            // Set up the game loop
+            gameTimer = new DispatcherTimer();
+            gameTimer.Interval = TimeSpan.FromMilliseconds(500);
+            gameTimer.Tick += GameTick;
+            gameTimer.Start();
+
+            UpdateScore();
+        }
+
+        private void GameTick(object sender, EventArgs e)
+        {
+            if (gameOver) return;
+
+            if (currentPiece != null)
+            {
+                if (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
+                {
+                    currentPiece.Y++;
+                }
+                else
+                {
+                    PlacePiece();
+                    ClearLines();
+                    SpawnNewPiece();
+
+                    if (!CanMove(currentPiece, 0, 0, currentPiece.Rotation))
+                    {
+                        GameOver();
+                    }
+                }
+                UpdateDisplay();
+            }
+        }
+
+        private void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (gameOver || currentPiece == null) return;
+
+            switch (e.Key)
+            {
+                case Key.Left:
+                    if (CanMove(currentPiece, -1, 0, currentPiece.Rotation))
+                    {
+                        currentPiece.X--;
+                        UpdateDisplay();
+                    }
+                    break;
+                case Key.Right:
+                    if (CanMove(currentPiece, 1, 0, currentPiece.Rotation))
+                    {
+                        currentPiece.X++;
+                        UpdateDisplay();
+                    }
+                    break;
+                case Key.Down:
+                    if (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
+                    {
+                        currentPiece.Y++;
+                        UpdateDisplay();
+                    }
+                    break;
+                case Key.Up:
+                    int newRotation = (currentPiece.Rotation + 1) % pieceShapes[currentPiece.Type].Length;
+                    if (CanMove(currentPiece, 0, 0, newRotation))
+                    {
+                        currentPiece.Rotation = newRotation;
+                        UpdateDisplay();
+                    }
+                    break;
+                case Key.Space:
+                    // Hard drop
+                    while (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
+                    {
+                        currentPiece.Y++;
+                    }
+                    UpdateDisplay();
+                    break;
+            }
+        }
+
+        private void SpawnNewPiece()
+        {
+            int pieceType = random.Next(pieceShapes.Length);
+            currentPiece = new TetrisPiece
+            {
+                Type = pieceType,
+                X = Columns / 2 - 2,
+                Y = 0,
+                Rotation = 0
+            };
+        }
+
+        private bool CanMove(TetrisPiece piece, int deltaX, int deltaY, int rotation)
+        {
+            int newX = piece.X + deltaX;
+            int newY = piece.Y + deltaY;
+            int[,] shape = pieceShapes[piece.Type][rotation];
+
+            for (int r = 0; r < shape.GetLength(0); r++)
+            {
+                for (int c = 0; c < shape.GetLength(1); c++)
+                {
+                    if (shape[r, c] == 1)
+                    {
+                        int gridX = newX + c;
+                        int gridY = newY + r;
+
+                        if (gridX < 0 || gridX >= Columns || gridY >= Rows)
+                            return false;
+
+                        if (gridY >= 0 && gameGrid[gridY, gridX] != 0)
+                            return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private void PlacePiece()
+        {
+            if (currentPiece == null) return;
+
+            int[,] shape = pieceShapes[currentPiece.Type][currentPiece.Rotation];
+
+            for (int r = 0; r < shape.GetLength(0); r++)
+            {
+                for (int c = 0; c < shape.GetLength(1); c++)
+                {
+                    if (shape[r, c] == 1)
+                    {
+                        int gridX = currentPiece.X + c;
+                        int gridY = currentPiece.Y + r;
+
+                        if (gridY >= 0 && gridY < Rows && gridX >= 0 && gridX < Columns)
+                        {
+                            gameGrid[gridY, gridX] = currentPiece.Type + 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ClearLines()
+        {
+            int linesCleared = 0;
+
+            for (int r = Rows - 1; r >= 0; r--)
+            {
+                bool fullLine = true;
+                for (int c = 0; c < Columns; c++)
+                {
+                    if (gameGrid[r, c] == 0)
+                    {
+                        fullLine = false;
+                        break;
+                    }
+                }
+
+                if (fullLine)
+                {
+                    // Move all lines above down
+                    for (int moveRow = r; moveRow > 0; moveRow--)
+                    {
+                        for (int c = 0; c < Columns; c++)
+                        {
+                            gameGrid[moveRow, c] = gameGrid[moveRow - 1, c];
+                        }
+                    }
+
+                    // Clear top row
+                    for (int c = 0; c < Columns; c++)
+                    {
+                        gameGrid[0, c] = 0;
+                    }
+
+                    linesCleared++;
+                    r++; // Check this row again
+                }
+            }
+
+            if (linesCleared > 0)
+            {
+                score += linesCleared * 100;
+                UpdateScore();
+            }
+        }
+
+        private void UpdateDisplay()
+        {
+            // Clear previous display
+            GameCanvas.Children.Clear();
+            DrawGrid();
+
+            // Draw placed pieces
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Columns; c++)
+                {
+                    if (gameGrid[r, c] != 0)
+                    {
+                        DrawBlock(c, r, pieceColors[gameGrid[r, c] - 1]);
+                    }
+                }
+            }
+
+            // Draw current falling piece
+            if (currentPiece != null)
+            {
+                int[,] shape = pieceShapes[currentPiece.Type][currentPiece.Rotation];
+                Color color = pieceColors[currentPiece.Type];
+
+                for (int r = 0; r < shape.GetLength(0); r++)
+                {
+                    for (int c = 0; c < shape.GetLength(1); c++)
+                    {
+                        if (shape[r, c] == 1)
+                        {
+                            int drawX = currentPiece.X + c;
+                            int drawY = currentPiece.Y + r;
+
+                            if (drawY >= 0 && drawY < Rows && drawX >= 0 && drawX < Columns)
+                            {
+                                DrawBlock(drawX, drawY, color);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void DrawGrid()
+        {
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Columns; c++)
+                {
+                    Rectangle rect = new Rectangle
+                    {
+                        Width = BlockSize,
+                        Height = BlockSize,
+                        Stroke = Brushes.Gray,
+                        StrokeThickness = 0.5,
+                        Fill = Brushes.Black
+                    };
+                    Canvas.SetLeft(rect, c * BlockSize);
+                    Canvas.SetTop(rect, r * BlockSize);
+                    GameCanvas.Children.Add(rect);
+                }
+            }
+        }
+
+        private void DrawBlock(int x, int y, Color color)
+        {
+            Rectangle rect = new Rectangle
+            {
+                Width = BlockSize - 1,
+                Height = BlockSize - 1,
+                Fill = new SolidColorBrush(color),
+                Stroke = Brushes.White,
+                StrokeThickness = 1
+            };
+            Canvas.SetLeft(rect, x * BlockSize);
+            Canvas.SetTop(rect, y * BlockSize);
+            GameCanvas.Children.Add(rect);
+        }
+
+        private void UpdateScore()
+        {
+            if (ScoreText != null)
+            {
+                ScoreText.Text = $"Score: {score}";
+            }
+        }
+
+        private void GameOver()
+        {
+            gameOver = true;
+            gameTimer?.Stop();
+            MessageBox.Show($"Game Over! Final Score: {score}", "Tetris");
+        }
+
+        private void RestartButton_Click(object sender, RoutedEventArgs e)
+        {
+            gameTimer?.Stop();
+            InitializeGame();
+        }
+    }
+
+    public class TetrisPiece
+    {
+        public int Type { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Rotation { get; set; }
+    }
+}
