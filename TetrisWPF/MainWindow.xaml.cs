@@ -89,10 +89,24 @@ namespace TetrisWPF
 
         private void InitializeGame()
         {
+            // Stop any existing timer first
+            if (gameTimer != null)
+            {
+                gameTimer.Stop();
+                gameTimer.Tick -= GameTick;
+                gameTimer = null;
+            }
+
+            // Reset all game state
             gameGrid = new int[Rows, Columns];
             random = new Random();
             score = 0;
             gameOver = false;
+            currentPiece = null;
+
+            // Clear both canvases
+            GameCanvas.Children.Clear();
+            NextPieceCanvas.Children.Clear();
 
             // Set up canvas size
             GameCanvas.Width = Columns * BlockSize;
@@ -105,13 +119,16 @@ namespace TetrisWPF
             SpawnNewPiece();
             UpdateNextPieceDisplay();
 
-            // Set up the game loop
+            // Set up the game loop with a fresh timer
             gameTimer = new DispatcherTimer();
             gameTimer.Interval = TimeSpan.FromMilliseconds(500);
             gameTimer.Tick += GameTick;
             gameTimer.Start();
 
             UpdateScore();
+
+            // Make sure the window has focus for key events
+            this.Focus();
         }
 
         private void GameTick(object sender, EventArgs e)
@@ -141,7 +158,11 @@ namespace TetrisWPF
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            if (gameOver || currentPiece == null) return;
+            if (gameOver || currentPiece == null)
+            {
+                e.Handled = true;
+                return;
+            }
 
             switch (e.Key)
             {
@@ -151,6 +172,7 @@ namespace TetrisWPF
                         currentPiece.X--;
                         UpdateDisplay();
                     }
+                    e.Handled = true;
                     break;
                 case Key.Right:
                     if (CanMove(currentPiece, 1, 0, currentPiece.Rotation))
@@ -158,6 +180,7 @@ namespace TetrisWPF
                         currentPiece.X++;
                         UpdateDisplay();
                     }
+                    e.Handled = true;
                     break;
                 case Key.Down:
                     if (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
@@ -165,6 +188,7 @@ namespace TetrisWPF
                         currentPiece.Y++;
                         UpdateDisplay();
                     }
+                    e.Handled = true;
                     break;
                 case Key.Up:
                     int newRotation = (currentPiece.Rotation + 1) % pieceShapes[currentPiece.Type].Length;
@@ -173,14 +197,19 @@ namespace TetrisWPF
                         currentPiece.Rotation = newRotation;
                         UpdateDisplay();
                     }
+                    e.Handled = true;
                     break;
                 case Key.Space:
-                    // Hard drop
-                    while (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
+                    // Hard drop - only execute if game is active
+                    if (!gameOver && currentPiece != null)
                     {
-                        currentPiece.Y++;
+                        while (CanMove(currentPiece, 0, 1, currentPiece.Rotation))
+                        {
+                            currentPiece.Y++;
+                        }
+                        UpdateDisplay();
                     }
-                    UpdateDisplay();
+                    e.Handled = true;
                     break;
             }
         }
@@ -429,7 +458,6 @@ namespace TetrisWPF
 
         private void RestartButton_Click(object sender, RoutedEventArgs e)
         {
-            gameTimer?.Stop();
             InitializeGame();
         }
     }

@@ -45,7 +45,7 @@
         </Grid>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="10">
-            <Button x:Name="RestartButton" Content="Restart" Click="RestartButton_Click" Padding="10,5" FontSize="14"/>
+            <Button x:Name="RestartButton" Content="Restart" Click="RestartButton_Click" Padding="10,5" FontSize="14" IsDefault="False" Focusable="False"/>
         </StackPanel>
     </Grid>
 </Window>
