@@ -13,12 +13,14 @@ namespace TetrisWPF
 {
     public partial class MainWindow : Window
     {
-        private const int Rows = 20;
+        private const int Rows = 15;
         private const int Columns = 10;
         private const int BlockSize = 30;
+        private const int PreviewBlockSize = 20;
         private DispatcherTimer? gameTimer;
         private int[,] gameGrid;
         private TetrisPiece? currentPiece;
+        private int nextPieceType;
         private Random random;
         private int score;
         private bool gameOver;
@@ -78,7 +80,7 @@ namespace TetrisWPF
             Colors.Orange   // L
         };
 
-        
+
         public MainWindow()
         {
             InitializeComponent();
@@ -97,7 +99,11 @@ namespace TetrisWPF
             GameCanvas.Height = Rows * BlockSize;
 
             DrawGrid();
+
+            // Initialize the first two pieces
+            nextPieceType = random.Next(pieceShapes.Length);
             SpawnNewPiece();
+            UpdateNextPieceDisplay();
 
             // Set up the game loop
             gameTimer = new DispatcherTimer();
@@ -181,14 +187,55 @@ namespace TetrisWPF
 
         private void SpawnNewPiece()
         {
-            int pieceType = random.Next(pieceShapes.Length);
+            // Use the next piece type for the current piece
             currentPiece = new TetrisPiece
             {
-                Type = pieceType,
+                Type = nextPieceType,
                 X = Columns / 2 - 2,
                 Y = 0,
                 Rotation = 0
             };
+
+            // Generate a new next piece
+            nextPieceType = random.Next(pieceShapes.Length);
+            UpdateNextPieceDisplay();
+        }
+
+        private void UpdateNextPieceDisplay()
+        {
+            NextPieceCanvas.Children.Clear();
+
+            // Get the shape of the next piece (always use rotation 0 for preview)
+            int[,] shape = pieceShapes[nextPieceType][0];
+            Color color = pieceColors[nextPieceType];
+
+            // Calculate centering offset
+            int shapeWidth = shape.GetLength(1);
+            int shapeHeight = shape.GetLength(0);
+            double offsetX = (NextPieceCanvas.Width - (shapeWidth * PreviewBlockSize)) / 2;
+            double offsetY = (NextPieceCanvas.Height - (shapeHeight * PreviewBlockSize)) / 2;
+
+            // Draw the next piece
+            for (int r = 0; r < shapeHeight; r++)
+            {
+                for (int c = 0; c < shapeWidth; c++)
+                {
+                    if (shape[r, c] == 1)
+                    {
+                        Rectangle rect = new Rectangle
+                        {
+                            Width = PreviewBlockSize - 1,
+                            Height = PreviewBlockSize - 1,
+                            Fill = new SolidColorBrush(color),
+                            Stroke = Brushes.White,
+                            StrokeThickness = 1
+                        };
+                        Canvas.SetLeft(rect, offsetX + c * PreviewBlockSize);
+                        Canvas.SetTop(rect, offsetY + r * PreviewBlockSize);
+                        NextPieceCanvas.Children.Add(rect);
+                    }
+                }
+            }
         }
 
         private bool CanMove(TetrisPiece piece, int deltaX, int deltaY, int rotation)
